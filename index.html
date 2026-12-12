@@ -1,0 +1,1391 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="VaultKey">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#4f46e5">
+    <title>VaultKey - スマートフォン向けパスワード管理</title>
+    <link rel="manifest" href="./manifest.webmanifest">
+    <link rel="icon" type="image/png" href="./icons/icon-192.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+    <link rel="stylesheet" href="./assets/app.css">
+    <script src="./assets/lucide.min.js"></script>
+    <script src="./assets/html2pdf.bundle.min.js"></script>
+    <script src="./pwa.js" defer></script>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased selection:bg-brand-500 selection:text-white min-h-screen flex flex-col">
+
+    <!-- トースト通知 (alert()の代替) -->
+    <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-11/12 max-w-sm pointer-events-none flex flex-col gap-2"></div>
+
+    <!-- ==========================================
+         1. ロック画面 (マスターパスワード認証 / 初期設定)
+         ========================================== -->
+    <div id="auth-screen" class="flex-1 flex flex-col justify-center items-center p-6 max-w-md mx-auto w-full">
+        <div class="w-full bg-white dark:bg-slate-900 rounded-3xl shadow-xl border border-slate-200/80 dark:border-slate-800 p-8 text-center">
+            <div class="w-16 h-16 bg-brand-600 text-white rounded-2xl flex items-center justify-center mx-auto mb-5 shadow-lg shadow-brand-500/30">
+                <i data-lucide="shield-check" class="w-8 h-8"></i>
+            </div>
+            <h1 class="text-2xl font-bold tracking-tight mb-2">VaultKey</h1>
+            <p id="auth-subtitle" class="text-sm text-slate-500 dark:text-slate-400 mb-6 leading-relaxed">
+                端末内でAES-256暗号化される安全なパスワード保管庫です。
+            </p>
+
+            <form id="auth-form" class="space-y-4 text-left">
+                <!-- 初回登録時のみ表示する電話番号・生年月日欄（①最初に登録する） -->
+                <div id="setup-identity-wrapper" class="hidden space-y-3.5 pb-3.5 border-b border-slate-100 dark:border-slate-800">
+                    <p class="text-xs font-semibold text-brand-600 dark:text-brand-400 flex items-center gap-1.5">
+                        <i data-lucide="user-check" class="w-4 h-4 shrink-0"></i>
+                        <span>① 本人確認情報の登録（暗証番号忘れ時の解除用）</span>
+                    </p>
+                    <div>
+                        <label for="setup-phone" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                            電話番号
+                        </label>
+                        <input type="tel" id="setup-phone" placeholder="例: 09012345678"
+                            class="w-full px-4 py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-brand-500 focus:bg-white dark:focus:bg-slate-900 focus:outline-none transition text-base">
+                    </div>
+                    <div>
+                        <label for="setup-birthdate" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                            生年月日
+                        </label>
+                        <input type="date" id="setup-birthdate"
+                            class="w-full px-4 py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-brand-500 focus:bg-white dark:focus:bg-slate-900 focus:outline-none transition text-base">
+                    </div>
+                </div>
+
+                <!-- 暗証番号入力欄（初回設定・2回目以降のロック解除共通） -->
+                <div>
+                    <label for="master-password-input" id="pin-field-label" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                        暗証番号
+                    </label>
+                    <div class="relative">
+                        <input type="password" id="master-password-input" inputmode="numeric" required autocomplete="current-password"
+                            placeholder="暗証番号を入力（4桁以上）"
+                            class="w-full px-4 py-3.5 pr-12 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-brand-500 focus:bg-white dark:focus:bg-slate-900 focus:outline-none transition text-base tracking-widest">
+                        <button type="button" id="toggle-master-vis" class="absolute right-3 top-1/2 -translate-y-1/2 p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+                            <i data-lucide="eye" class="w-5 h-5"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 初回登録時のみ表示する暗証番号（確認用） -->
+                <div id="confirm-password-wrapper" class="hidden">
+                    <label for="master-password-confirm" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                        暗証番号（確認用）
+                    </label>
+                    <input type="password" id="master-password-confirm" inputmode="numeric" autocomplete="new-password"
+                        placeholder="もう一度暗証番号を入力"
+                        class="w-full px-4 py-3.5 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-brand-500 focus:bg-white dark:focus:bg-slate-900 focus:outline-none transition text-base tracking-widest">
+                </div>
+
+                <button type="submit" id="auth-submit-btn"
+                    class="w-full py-3.5 px-4 bg-brand-600 hover:bg-brand-700 active:scale-[0.99] text-white font-semibold rounded-2xl shadow-md shadow-brand-600/20 transition flex items-center justify-center gap-2 mt-2">
+                    <i data-lucide="unlock" class="w-5 h-5"></i>
+                    <span id="auth-btn-text">ロックを解除</span>
+                </button>
+            </form>
+        </div>
+
+        <div class="mt-5 w-full text-center space-y-2">
+            <button type="button" id="pwa-auth-install-btn" class="px-4 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-brand-600 dark:text-brand-300 text-sm font-semibold">インストール方法を見る</button>
+            <p id="pwa-status" role="status" class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">オフライン利用の準備中…</p>
+        </div>
+
+        <!-- 右下隅に小さく配置する「パスワードを忘れた場合」ボタン -->
+        <button type="button" id="open-recovery-modal-btn"
+            class="hidden fixed bottom-4 right-4 z-30 px-3 py-1.5 rounded-full bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 text-[13px] text-slate-500 dark:text-slate-400 hover:text-brand-600 dark:hover:text-brand-400 shadow-sm backdrop-blur-xs transition">
+            パスワードを忘れた場合
+        </button>
+    </div>
+
+    <!-- ==========================================
+         2. メイン保管庫画面 (認証後に表示)
+         ========================================== -->
+    <div id="vault-screen" class="hidden flex-1 flex flex-col max-w-lg mx-auto w-full pb-24">
+        <!-- ヘッダー -->
+        <header class="sticky top-0 z-20 bg-slate-50/85 dark:bg-slate-950/85 backdrop-blur-md px-4 pt-4 pb-3 border-b border-slate-200/70 dark:border-slate-800/70">
+            <div class="flex items-center justify-between mb-3">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 bg-brand-600 text-white rounded-xl flex items-center justify-center shadow-sm">
+                        <i data-lucide="shield" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-lg font-bold leading-tight">VaultKey</h1>
+                        <p class="text-[13px] text-slate-500 dark:text-slate-400" id="item-count-label">0件のアイテム</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <button type="button" id="open-trash-btn" title="ゴミ箱（0件）" aria-label="ゴミ箱（0件）"
+                        class="relative p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                        <i data-lucide="trash-2" class="w-5 h-5"></i>
+                        <span id="trash-count" class="hidden absolute -top-1 -right-1 px-1.5 rounded-full bg-brand-600 text-white text-[13px] font-bold"></span>
+                    </button>
+                    <button type="button" id="open-backup-btn" title="バックアップ・設定"
+                        class="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                        <i data-lucide="settings" class="w-5 h-5"></i>
+                    </button>
+                    <button type="button" id="lock-btn" title="ロックする"
+                        class="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 transition">
+                        <i data-lucide="lock" class="w-5 h-5"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 検索バー -->
+            <div class="relative mb-3">
+                <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                <input type="search" id="search-input" placeholder="サービス名、ID、メモで検索..."
+                    class="w-full pl-10 pr-9 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:border-brand-500 focus:outline-none text-sm transition">
+                <button type="button" id="clear-search-btn" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <!-- カテゴリフィルター（横スクロール） -->
+            <div id="category-filters" class="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+                <button type="button" data-cat="all" class="cat-chip active px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap bg-brand-600 text-white transition">
+                    すべて
+                </button>
+                <button type="button" data-cat="sns" class="cat-chip px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 transition">
+                    SNS・連絡
+                </button>
+                <button type="button" data-cat="shopping" class="cat-chip px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 transition">
+                    ショッピング
+                </button>
+                <button type="button" data-cat="finance" class="cat-chip px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 transition">
+                    銀行・決済
+                </button>
+                <button type="button" data-cat="work" class="cat-chip px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 transition">
+                    仕事・ツール
+                </button>
+                <button type="button" data-cat="other" class="cat-chip px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 transition">
+                    その他
+                </button>
+            </div>
+        </header>
+
+        <!-- アカウント一覧リスト -->
+        <main id="vault-list" class="flex-1 p-4 space-y-3">
+            <!-- JSで動的にカードを描画 -->
+        </main>
+
+        <!-- 空状態表示 -->
+        <div id="empty-state" class="hidden flex-1 flex flex-col items-center justify-center p-8 text-center">
+            <div class="w-16 h-16 rounded-full bg-slate-100 dark:bg-slate-900 flex items-center justify-center text-slate-400 mb-4">
+                <i data-lucide="key-round" class="w-8 h-8"></i>
+            </div>
+            <h3 class="text-base font-semibold mb-1">登録されたアカウントがありません</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 max-w-xs leading-relaxed">
+                右下の「＋」ボタンをタップして、アプリやサイトのID・パスワードを安全に保存しましょう。
+            </p>
+        </div>
+
+        <!-- 右下フローティング追加ボタン (片手操作しやすい位置) -->
+        <button type="button" id="add-item-fab"
+            class="fixed bottom-6 right-5 sm:right-[calc(50%-14rem)] z-30 w-14 h-14 bg-brand-600 hover:bg-brand-700 active:scale-95 text-white rounded-2xl shadow-xl shadow-brand-600/30 flex items-center justify-center transition">
+            <i data-lucide="plus" class="w-7 h-7"></i>
+        </button>
+    </div>
+
+    <!-- ==========================================
+         3. 新規追加 / 編集モーダル (ボトムシート風)
+         ========================================== -->
+    <div id="editor-modal" class="fixed inset-0 z-40 hidden">
+        <div class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs transition-opacity" id="editor-backdrop"></div>
+        <div class="fixed inset-x-0 bottom-0 sm:inset-0 sm:flex sm:items-center sm:justify-center pointer-events-none">
+            <div class="pointer-events-auto w-full max-w-lg bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl shadow-2xl border-t sm:border border-slate-200 dark:border-slate-800 max-h-[92vh] flex flex-col">
+                <!-- モーダルヘッダー -->
+                <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800">
+                    <h2 id="editor-modal-title" class="text-lg font-bold">ID・パスワードを保存</h2>
+                    <button type="button" id="close-editor-btn" class="p-2 rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+
+                <!-- フォーム本体 -->
+                <form id="item-form" class="p-5 space-y-4 overflow-y-auto">
+                    <input type="hidden" id="edit-item-id">
+
+                    <!-- サービス名 & カテゴリ -->
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div class="sm:col-span-2">
+                            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">サービス / アプリ名 <span class="text-rose-500">*</span></label>
+                            <input type="text" id="field-service" required placeholder="例: Amazon, X (Twitter), 楽天銀行"
+                                class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-brand-500 focus:bg-white dark:focus:bg-slate-950 focus:outline-none text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">カテゴリ</label>
+                            <select id="field-category"
+                                class="w-full px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-brand-500 focus:bg-white dark:focus:bg-slate-950 focus:outline-none text-sm">
+                                <option value="sns">SNS・連絡</option>
+                                <option value="shopping">ショッピング</option>
+                                <option value="finance">銀行・決済</option>
+                                <option value="work">仕事・ツール</option>
+                                <option value="other" selected>その他</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- パスワード -->
+                    <div>
+                        <label for="field-password" class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">パスワード</label>
+                        <input type="text" id="field-password" placeholder="パスワードを入力"
+                            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-brand-500 focus:bg-white dark:focus:bg-slate-950 focus:outline-none text-sm font-mono">
+                    </div>
+
+                    <!-- オプション項目（ID・URL・メモ）展開トグルボタン -->
+                    <div class="pt-1">
+                        <button type="button" id="toggle-extra-fields-btn"
+                            class="w-full py-2.5 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-700/80 text-xs font-semibold text-slate-600 dark:text-slate-300 flex items-center justify-between transition">
+                            <span class="flex items-center gap-1.5">
+                                <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 text-brand-500"></i>
+                                <span id="extra-fields-btn-label">ID・URL・メモを入力する（任意）</span>
+                            </span>
+                            <i data-lucide="chevron-down" id="extra-fields-chevron" class="w-4 h-4 text-slate-400 transition-transform duration-200"></i>
+                        </button>
+                    </div>
+
+                    <!-- 展開式オプション入力エリア -->
+                    <div id="extra-fields-panel" class="hidden space-y-4 pt-1 border-t border-slate-100 dark:border-slate-800">
+                        <!-- ユーザーID / メールアドレス -->
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">ユーザーID / メールアドレス</label>
+                            <input type="text" id="field-username" placeholder="例: user@example.com / my_id_123"
+                                class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-brand-500 focus:bg-white dark:focus:bg-slate-950 focus:outline-none text-sm">
+                        </div>
+
+                        <!-- URL -->
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">ログインURL（任意）</label>
+                            <input type="url" id="field-url" placeholder="https://..."
+                                class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-brand-500 focus:bg-white dark:focus:bg-slate-950 focus:outline-none text-sm">
+                        </div>
+
+                        <!-- メモ（秘密の質問・PINなど） -->
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">メモ（秘密の質問・暗証番号など）</label>
+                            <textarea id="field-notes" rows="2" placeholder="2段階認証のバックアップコードやメモなど"
+                                class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-brand-500 focus:bg-white dark:focus:bg-slate-950 focus:outline-none text-sm resize-none"></textarea>
+                        </div>
+                    </div>
+
+                    <!-- アクションボタン -->
+                    <div class="pt-2 flex items-center gap-3">
+                        <button type="button" id="delete-item-btn" class="hidden py-3 px-4 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 font-semibold text-sm hover:bg-rose-100 transition">
+                            ゴミ箱へ
+                        </button>
+                        <button type="submit" class="flex-1 py-3 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm shadow-md shadow-brand-600/20 transition">
+                            保存する
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==========================================
+         4. バックアップ・設定モーダル
+         ========================================== -->
+    <div id="backup-modal" class="fixed inset-0 z-40 hidden">
+        <div class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs" id="backup-backdrop"></div>
+        <div class="fixed inset-x-0 bottom-0 sm:inset-0 sm:flex sm:items-center sm:justify-center pointer-events-none">
+            <div class="pointer-events-auto w-full max-w-md bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 p-6 space-y-5">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-lg font-bold">データ管理・バックアップ</h2>
+                    <button type="button" id="close-backup-btn" class="p-2 rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+
+                <div class="p-4 rounded-2xl bg-slate-100 dark:bg-slate-800/70 text-xs text-slate-600 dark:text-slate-300 space-y-1.5 leading-relaxed">
+                    <p class="font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
+                        <i data-lucide="info" class="w-4 h-4 text-brand-500"></i>
+                        <span>機種変更・控え用のPDF書き出しと復元</span>
+                    </p>
+                    <p>登録済みのサービス名・ID・パスワード一覧をPDFファイルとして保存できます。また、書き出したPDFファイルを選択してデータを復元することも可能です。</p>
+                </div>
+
+                <!-- スマホのホーム画面・ブラウザへアプリとして保存する案内 -->
+                <div class="p-4 rounded-2xl bg-brand-50/80 dark:bg-brand-950/40 border border-brand-200/70 dark:border-brand-800/60 text-xs text-slate-700 dark:text-slate-200 space-y-2 leading-relaxed">
+                    <p class="font-bold text-brand-700 dark:text-brand-300 flex items-center gap-1.5">
+                        <i data-lucide="smartphone" class="w-4 h-4"></i>
+                        <span>スマホ・PCにアプリとして保存する方法</span>
+                    </p>
+                    <ul class="space-y-1 text-[13px] text-slate-600 dark:text-slate-300">
+                        <li><strong>iPhone (Safari):</strong> 画面下の「共有 <span class="inline-block px-1 bg-white dark:bg-slate-800 rounded border border-slate-200 dark:border-slate-700">↑</span>」→<strong>「ホーム画面に追加」</strong>をタップ</li>
+                        <li><strong>Android (Chrome):</strong> 右上のメニュー「⋮」→<strong>「アプリをインストール」</strong>または<strong>「ホーム画面に追加」</strong>をタップ</li>
+                        <li><strong>PC (Chrome / Edge):</strong> アドレス欄のインストールアイコン、またはブラウザメニューからインストール</li>
+                    </ul>
+                    <button type="button" id="pwa-install-btn" class="w-full mt-1 py-2.5 px-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition">
+                        <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                        <span>インストール方法を見る</span>
+                    </button>
+                </div>
+
+                <div class="space-y-3">
+                    <button type="button" id="export-btn" class="w-full py-3.5 px-4 rounded-2xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-md shadow-brand-600/20 transition">
+                        <i data-lucide="file-down" class="w-4 h-4"></i>
+                        <span>PDFファイルでバックアップを書き出す (.pdf)</span>
+                    </button>
+
+                    <label class="w-full py-3.5 px-4 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer transition">
+                        <i data-lucide="file-up" class="w-4 h-4 text-brand-600 dark:text-brand-400"></i>
+                        <span>PDFバックアップを読み込んで復元 (.pdf)</span>
+                        <input type="file" id="import-pdf-input" accept=".pdf,application/pdf" class="hidden">
+                    </label>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==========================================
+         5. 本人確認によるロック解除・再設定モーダル
+         ========================================== -->
+    <div id="recovery-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4">
+        <div class="fixed inset-0 bg-slate-950/70 backdrop-blur-xs" id="recovery-backdrop"></div>
+        <div class="relative w-full max-w-sm bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-base font-bold flex items-center gap-2">
+                    <i data-lucide="key-round" class="w-5 h-5 text-brand-600"></i>
+                    <span>本人確認でロック解除</span>
+                </h3>
+                <button type="button" id="close-recovery-btn" class="p-1.5 rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mb-4 leading-relaxed">
+                初期登録時に設定した「電話番号」と「生年月日」を入力すると、データを保持したまま新しい暗証番号を再設定できます。
+            </p>
+            <form id="recovery-form" class="space-y-3.5">
+                <div>
+                    <label for="rec-phone" class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">電話番号</label>
+                    <input type="tel" id="rec-phone" required placeholder="例: 09012345678"
+                        class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-brand-500 focus:bg-white dark:focus:bg-slate-950 focus:outline-none text-sm">
+                </div>
+                <div>
+                    <label for="rec-birthdate" class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">生年月日</label>
+                    <input type="date" id="rec-birthdate" required
+                        class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-brand-500 focus:bg-white dark:focus:bg-slate-950 focus:outline-none text-sm">
+                </div>
+                <div class="pt-2 border-t border-slate-100 dark:border-slate-800">
+                    <label for="rec-new-password" class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">新しい暗証番号（4桁以上）</label>
+                    <input type="password" id="rec-new-password" inputmode="numeric" required placeholder="新しい暗証番号を入力"
+                        class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-brand-500 focus:bg-white dark:focus:bg-slate-950 focus:outline-none text-sm tracking-widest">
+                </div>
+                <button type="submit" class="w-full py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm shadow-md shadow-brand-600/20 transition mt-2">
+                    本人確認してロック解除
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <dialog id="trash-modal" class="vault-dialog" aria-labelledby="trash-title">
+        <div class="flex items-center justify-between gap-3 mb-3">
+            <h2 id="trash-title" class="text-lg font-bold">ゴミ箱</h2>
+            <button type="button" id="close-trash-btn" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800" aria-label="ゴミ箱を閉じる"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+        <p class="text-sm text-slate-500 dark:text-slate-400 mb-4">削除したデータを元の一覧へ戻せます。自動では削除されません。</p>
+        <div id="trash-list" class="space-y-3"></div>
+        <button type="button" id="empty-trash-btn" class="hidden w-full mt-5 px-4 py-3 rounded-xl bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 font-semibold text-sm">ゴミ箱を空にする</button>
+    </dialog>
+    <dialog id="delete-confirm-modal" class="vault-dialog" aria-labelledby="delete-confirm-title" aria-describedby="delete-confirm-message">
+        <h2 id="delete-confirm-title" class="text-lg font-bold mb-3">削除の確認</h2>
+        <p id="delete-confirm-message" class="text-base leading-relaxed whitespace-pre-line break-words"></p>
+        <form method="dialog" class="flex flex-wrap gap-3 mt-6">
+            <button value="cancel" autofocus class="flex-1 px-4 py-3 rounded-xl bg-slate-100 dark:bg-slate-800 font-semibold">キャンセル</button>
+            <button value="confirm" id="delete-confirm-ok" class="flex-1 px-4 py-3 rounded-xl bg-rose-600 text-white font-semibold">ゴミ箱へ移す</button>
+        </form>
+    </dialog>
+
+    <script>
+        /**
+         * VaultKey - クライアントサイドAES-GCM暗号化パスワードマネージャー
+         * すべてのデータはWeb Crypto APIを用いてブラウザ内で暗号化され、LocalStorageに保存されます。
+         */
+
+        // ストレージキー定数
+        const STORAGE_KEY = 'vaultkey_encrypted_store_v1';
+        const RECOVERY_KEY = 'vaultkey_recovery_store_v1';
+
+        // アプリケーション状態
+        let appState = {
+            masterPassword: null, // メモリ上のみ保持（ロック時に破棄）
+            items: [],            // 復号済みのアカウント配列
+            trash: [],            // ゴミ箱も保管庫と一緒に暗号化して保存
+            currentCategory: 'all',
+            searchQuery: '',
+            revealedIds: new Set() // パスワードを一時表示中のアイテムID
+        };
+
+        // カテゴリ表示定義
+        const CATEGORIES = {
+            sns:      { label: 'SNS・連絡', icon: 'message-circle', color: 'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300' },
+            shopping: { label: 'ショッピング', icon: 'shopping-bag', color: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300' },
+            finance:  { label: '銀行・決済', icon: 'credit-card', color: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' },
+            work:     { label: '仕事・ツール', icon: 'briefcase', color: 'bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300' },
+            other:    { label: 'その他', icon: 'globe', color: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300' }
+        };
+
+        // ==========================================
+        // 暗号化・復号ユーティリティ (Web Crypto API)
+        // ==========================================
+        const CryptoEngine = {
+            // パスワードとソルトからAES-GCM鍵を導出 (PBKDF2)
+            async deriveKey(password, salt) {
+                const enc = new TextEncoder();
+                const keyMaterial = await window.crypto.subtle.importKey(
+                    'raw',
+                    enc.encode(password),
+                    { name: 'PBKDF2' },
+                    false,
+                    ['deriveKey']
+                );
+                return window.crypto.subtle.deriveKey(
+                    {
+                        name: 'PBKDF2',
+                        salt: salt,
+                        iterations: 120000,
+                        hash: 'SHA-256'
+                    },
+                    keyMaterial,
+                    { name: 'AES-GCM', length: 256 },
+                    false,
+                    ['encrypt', 'decrypt']
+                );
+            },
+
+            // オブジェクトを暗号化してJSON文字列化
+            async encryptData(dataObj, password) {
+                const enc = new TextEncoder();
+                const salt = window.crypto.getRandomValues(new Uint8Array(16));
+                const iv = window.crypto.getRandomValues(new Uint8Array(12));
+                const key = await this.deriveKey(password, salt);
+
+                const ciphertext = await window.crypto.subtle.encrypt(
+                    { name: 'AES-GCM', iv: iv },
+                    key,
+                    enc.encode(JSON.stringify(dataObj))
+                );
+
+                return JSON.stringify({
+                    v: 1,
+                    salt: Array.from(salt),
+                    iv: Array.from(iv),
+                    data: Array.from(new Uint8Array(ciphertext))
+                });
+            },
+
+            // 暗号化JSON文字列を復号してオブジェクト化
+            async decryptData(encryptedJsonStr, password) {
+                const parsed = JSON.parse(encryptedJsonStr);
+                const salt = new Uint8Array(parsed.salt);
+                const iv = new Uint8Array(parsed.iv);
+                const data = new Uint8Array(parsed.data);
+
+                const key = await this.deriveKey(password, salt);
+                const decryptedBuffer = await window.crypto.subtle.decrypt(
+                    { name: 'AES-GCM', iv: iv },
+                    key,
+                    data
+                );
+
+                const dec = new TextDecoder();
+                return JSON.parse(dec.decode(decryptedBuffer));
+            }
+        };
+
+        // ==========================================
+        // UIヘルパー（トースト通知・クリップボード）
+        // ==========================================
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const bgClass = type === 'error'
+                ? 'bg-rose-600 text-white'
+                : type === 'success'
+                ? 'bg-emerald-600 text-white'
+                : 'bg-slate-900 dark:bg-slate-800 text-white';
+
+            toast.className = `${bgClass} px-4 py-3 rounded-2xl shadow-lg text-xs font-medium flex items-center justify-center gap-2 transition-all duration-300 opacity-0 translate-y-[-8px]`;
+            toast.textContent = message;
+            container.appendChild(toast);
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('opacity-0', 'translate-y-[-8px]');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-[-8px]');
+                setTimeout(() => toast.remove(), 300);
+            }, 2400);
+        }
+
+        // iFrame制限に強いクリップボードコピー処理
+        function copyToClipboard(text, label = 'テキスト') {
+            if (!text) {
+                showToast(`${label}は登録されていません`, 'error');
+                return;
+            }
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.focus();
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                showToast(`${label}をコピーしました`, 'success');
+            } catch (err) {
+                showToast('コピーに失敗しました', 'error');
+            }
+            document.body.removeChild(textarea);
+        }
+
+        // ==========================================
+        // 認証・ストレージ制御
+        // ==========================================
+        function normalizePhone(phoneStr) {
+            return String(phoneStr || '').replace(/[^\d]/g, '');
+        }
+
+        function buildRecoverySecret(birthdate, phone) {
+            return `VK_REC_${birthdate.trim()}_${normalizePhone(phone)}`;
+        }
+
+        function initAuthScreen() {
+            const existing = localStorage.getItem(STORAGE_KEY);
+            const hasRecovery = !!localStorage.getItem(RECOVERY_KEY);
+            const isSetupMode = !existing;
+
+            const subtitle = document.getElementById('auth-subtitle');
+            const identityWrapper = document.getElementById('setup-identity-wrapper');
+            const pinLabel = document.getElementById('pin-field-label');
+            const confirmWrapper = document.getElementById('confirm-password-wrapper');
+            const confirmInput = document.getElementById('master-password-confirm');
+            const birthInput = document.getElementById('setup-birthdate');
+            const phoneInput = document.getElementById('setup-phone');
+            const btnText = document.getElementById('auth-btn-text');
+            const recoveryBtn = document.getElementById('open-recovery-modal-btn');
+
+            if (isSetupMode) {
+                subtitle.textContent = '初回登録：電話番号・生年月日・暗証番号を設定してください。';
+                identityWrapper.classList.remove('hidden');
+                pinLabel.textContent = '② 暗証番号を設定（4桁以上）';
+                confirmWrapper.classList.remove('hidden');
+                confirmInput.required = true;
+                if (birthInput) birthInput.required = true;
+                if (phoneInput) phoneInput.required = true;
+                btnText.textContent = '登録して開始する';
+                if (recoveryBtn) recoveryBtn.classList.add('hidden');
+            } else {
+                subtitle.textContent = '暗証番号を入力してロックを解除してください。';
+                identityWrapper.classList.add('hidden');
+                pinLabel.textContent = '暗証番号';
+                confirmWrapper.classList.add('hidden');
+                confirmInput.required = false;
+                if (birthInput) birthInput.required = false;
+                if (phoneInput) phoneInput.required = false;
+                btnText.textContent = 'ロックを解除';
+                if (recoveryBtn) {
+                    recoveryBtn.classList.toggle('hidden', !hasRecovery);
+                }
+            }
+        }
+
+        function vaultPayload() {
+            return { schemaVersion: 2, items: appState.items, trash: appState.trash };
+        }
+
+        function parseVaultPayload(data) {
+            // 従来版の配列形式をそのまま読み込めるようにする。
+            const payload = Array.isArray(data) ? {items: data, trash: []} : data;
+            if (!payload || !Array.isArray(payload.items) || !Array.isArray(payload.trash)) {
+                throw new Error('Invalid vault data');
+            }
+            const ids = new Set();
+            const valid = item => {
+                if (!item || typeof item.id !== 'string' || !item.id || typeof item.service !== 'string' || !item.service || ids.has(item.id)) {
+                    throw new Error('Invalid or duplicate account');
+                }
+                ids.add(item.id);
+                return {...item};
+            };
+            return {items: payload.items.map(valid), trash: payload.trash.map(valid)};
+        }
+
+        async function saveVaultToStorage() {
+            if (!appState.masterPassword) return false;
+            try {
+                const encrypted = await CryptoEngine.encryptData(vaultPayload(), appState.masterPassword);
+                localStorage.setItem(STORAGE_KEY, encrypted);
+                return true;
+            } catch (e) {
+                console.error(e);
+                showToast('保存できませんでした。変更は反映していません。端末の空き容量を確認してください。', 'error');
+                return false;
+            }
+        }
+
+        let vaultWriteBusy = false;
+        async function applyVaultChange(items, trash) {
+            if (vaultWriteBusy || !appState.masterPassword) return false;
+            vaultWriteBusy = true;
+            const previous = {items: appState.items, trash: appState.trash};
+            appState.items = items;
+            appState.trash = trash;
+            try {
+                if (!await saveVaultToStorage()) {
+                    appState.items = previous.items;
+                    appState.trash = previous.trash;
+                    return false;
+                }
+                renderVaultList();
+                renderTrash();
+                return true;
+            } finally {
+                vaultWriteBusy = false;
+            }
+        }
+
+        async function saveRecoveryToken(masterPwd, birthdate, phone) {
+            const secret = buildRecoverySecret(birthdate, phone);
+            const encryptedMaster = await CryptoEngine.encryptData({
+                masterPassword: masterPwd,
+                birthdate: birthdate.trim(),
+                phone: normalizePhone(phone)
+            }, secret);
+            localStorage.setItem(RECOVERY_KEY, encryptedMaster);
+        }
+
+        // 認証フォーム送信
+        document.getElementById('auth-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const pwd = document.getElementById('master-password-input').value;
+            const confirmPwd = document.getElementById('master-password-confirm').value;
+            const existing = localStorage.getItem(STORAGE_KEY);
+
+            if (!existing) {
+                // 新規作成モード
+                const birthdate = document.getElementById('setup-birthdate').value;
+                const phone = document.getElementById('setup-phone').value;
+
+                if (!birthdate || normalizePhone(phone).length < 8) {
+                    showToast('電話番号と生年月日を正しく入力してください', 'error');
+                    return;
+                }
+                if (pwd.length < 4) {
+                    showToast('暗証番号は4桁以上で設定してください', 'error');
+                    return;
+                }
+                if (pwd !== confirmPwd) {
+                    showToast('確認用の暗証番号が一致しません', 'error');
+                    return;
+                }
+
+                appState.masterPassword = pwd;
+                appState.trash = [];
+                // 初回サンプルデータを1件だけ入れて使い方を分かりやすくする
+                appState.items = [
+                    {
+                        id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+                        service: 'サンプルアカウント (編集・削除可)',
+                        category: 'other',
+                        username: 'sample.user@example.com',
+                        password: 'Sample#Password2026',
+                        url: 'https://example.com',
+                        notes: '右上の鉛筆アイコンから編集、右下の「＋」から新規保存できます。',
+                        updatedAt: Date.now()
+                    }
+                ];
+                if (!await saveVaultToStorage()) return;
+                await saveRecoveryToken(pwd, birthdate, phone);
+                unlockVaultUI();
+                showToast('登録が完了しました', 'success');
+            } else {
+                // 復号ログインモード
+                try {
+                    const decryptedItems = await CryptoEngine.decryptData(existing, pwd);
+                    const loaded = parseVaultPayload(decryptedItems);
+                    appState.masterPassword = pwd;
+                    appState.items = loaded.items;
+                    appState.trash = loaded.trash;
+                    unlockVaultUI();
+                } catch (err) {
+                    showToast('暗証番号が正しくありません', 'error');
+                }
+            }
+        });
+
+        function unlockVaultUI() {
+            document.getElementById('master-password-input').value = '';
+            document.getElementById('master-password-confirm').value = '';
+            const recBtn = document.getElementById('open-recovery-modal-btn');
+            if (recBtn) recBtn.classList.add('hidden');
+            document.getElementById('auth-screen').classList.add('hidden');
+            document.getElementById('vault-screen').classList.remove('hidden');
+            renderVaultList();
+            renderTrash();
+        }
+
+        function lockVault() {
+            if (vaultWriteBusy) return;
+            appState.masterPassword = null;
+            appState.items = [];
+            appState.trash = [];
+            appState.revealedIds.clear();
+            document.getElementById('trash-modal').close();
+            document.getElementById('delete-confirm-modal').close('cancel');
+            document.getElementById('trash-list').replaceChildren();
+            document.getElementById('vault-list').replaceChildren();
+            renderTrash();
+            document.getElementById('vault-screen').classList.add('hidden');
+            document.getElementById('auth-screen').classList.remove('hidden');
+            initAuthScreen();
+            showToast('保管庫をロックしました');
+        }
+
+        // ==========================================
+        // リスト描画 & フィルタリング
+        // ==========================================
+        function renderVaultList() {
+            const listEl = document.getElementById('vault-list');
+            const emptyEl = document.getElementById('empty-state');
+            const countLabel = document.getElementById('item-count-label');
+
+            const query = appState.searchQuery.trim().toLowerCase();
+            const filtered = appState.items.filter(item => {
+                const matchCat = appState.currentCategory === 'all' || item.category === appState.currentCategory;
+                const matchQuery = !query ||
+                    (item.service && item.service.toLowerCase().includes(query)) ||
+                    (item.username && item.username.toLowerCase().includes(query)) ||
+                    (item.notes && item.notes.toLowerCase().includes(query));
+                return matchCat && matchQuery;
+            });
+
+            countLabel.textContent = `${filtered.length}件のアイテム`;
+            listEl.innerHTML = '';
+
+            if (filtered.length === 0) {
+                listEl.classList.add('hidden');
+                emptyEl.classList.remove('hidden');
+                return;
+            }
+
+            listEl.classList.remove('hidden');
+            emptyEl.classList.add('hidden');
+
+            // 更新日時の新しい順にソート
+            filtered.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+
+            filtered.forEach(item => {
+                const catInfo = CATEGORIES[item.category] || CATEGORIES.other;
+                const isRevealed = appState.revealedIds.has(item.id);
+                const maskedPwd = item.password ? '••••••••••••' : '(未設定)';
+
+                const card = document.createElement('div');
+                card.className = 'bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-xs transition hover:border-brand-300 dark:hover:border-brand-700';
+
+                card.innerHTML = `
+                    <div class="flex items-start justify-between gap-3 mb-3">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <div class="w-10 h-10 rounded-xl ${catInfo.color} flex items-center justify-center shrink-0">
+                                <i data-lucide="${catInfo.icon}" class="w-5 h-5"></i>
+                            </div>
+                            <div class="min-w-0">
+                                <h3 class="font-bold text-base truncate">${escapeHtml(item.service)}</h3>
+                                <span class="inline-block text-[13px] font-medium text-slate-500 dark:text-slate-400">${catInfo.label}</span>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1 shrink-0">
+                            ${item.url ? `
+                                <a href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" title="サイトを開く"
+                                    class="p-2 rounded-xl text-slate-400 hover:text-brand-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                                    <i data-lucide="external-link" class="w-4 h-4"></i>
+                                </a>
+                            ` : ''}
+                            <button type="button" data-action="edit" data-id="${item.id}" title="編集"
+                                class="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                                <i data-lucide="pencil" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- パスワード行 -->
+                    <div class="flex items-center justify-between gap-2 py-2 px-3 rounded-xl bg-slate-50 dark:bg-slate-800/60">
+                        <div class="min-w-0 flex-1">
+                            <div class="text-[12px] font-semibold uppercase tracking-wider text-slate-400">パスワード</div>
+                            <div class="text-sm font-mono truncate ${isRevealed ? 'text-brand-600 dark:text-brand-400 font-semibold' : 'text-slate-600 dark:text-slate-300'}">
+                                ${isRevealed ? escapeHtml(item.password || '(未設定)') : maskedPwd}
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button type="button" data-action="toggle-pwd" data-id="${item.id}" title="表示切替"
+                                class="p-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-800 dark:hover:text-white transition">
+                                <i data-lucide="${isRevealed ? 'eye-off' : 'eye'}" class="w-3.5 h-3.5"></i>
+                            </button>
+                            <button type="button" data-action="copy-pwd" data-id="${item.id}"
+                                class="px-3 py-1.5 rounded-lg bg-brand-600 text-white text-xs font-semibold hover:bg-brand-700 active:scale-95 transition flex items-center gap-1">
+                                <i data-lucide="key" class="w-3.5 h-3.5"></i>
+                                <span>PWコピー</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    ${item.notes ? `
+                        <div class="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800/80 text-xs text-slate-500 dark:text-slate-400 flex items-start gap-1.5">
+                            <i data-lucide="file-text" class="w-3.5 h-3.5 shrink-0 mt-0.5 text-slate-400"></i>
+                            <p class="whitespace-pre-line break-words">${escapeHtml(item.notes)}</p>
+                        </div>
+                    ` : ''}
+                `;
+
+                listEl.appendChild(card);
+            });
+
+            lucide.createIcons();
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        // リスト内ボタンのイベント委譲
+        document.getElementById('vault-list').addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-action]');
+            if (!btn) return;
+
+            const action = btn.dataset.action;
+            const id = btn.dataset.id;
+            const item = appState.items.find(x => x.id === id);
+            if (!item) return;
+
+            if (action === 'copy-id') {
+                copyToClipboard(item.username, 'ID / メール');
+            } else if (action === 'copy-pwd') {
+                copyToClipboard(item.password, 'パスワード');
+            } else if (action === 'toggle-pwd') {
+                if (appState.revealedIds.has(id)) {
+                    appState.revealedIds.delete(id);
+                } else {
+                    appState.revealedIds.add(id);
+                }
+                renderVaultList();
+            } else if (action === 'edit') {
+                openEditorModal(item);
+            }
+        });
+
+        // ==========================================
+        // 新規追加・編集モーダル & パスワード生成
+        // ==========================================
+        function setExtraFieldsExpanded(expanded) {
+            const panel = document.getElementById('extra-fields-panel');
+            const label = document.getElementById('extra-fields-btn-label');
+            const chevron = document.getElementById('extra-fields-chevron');
+            if (!panel) return;
+
+            panel.classList.toggle('hidden', !expanded);
+            if (label) {
+                label.textContent = expanded ? 'ID・URL・メモを閉じる' : 'ID・URL・メモを入力する（任意）';
+            }
+            if (chevron) {
+                chevron.style.transform = expanded ? 'rotate(180deg)' : 'rotate(0deg)';
+            }
+        }
+
+        function openEditorModal(item = null) {
+            const modal = document.getElementById('editor-modal');
+            const title = document.getElementById('editor-modal-title');
+            const deleteBtn = document.getElementById('delete-item-btn');
+
+            if (item) {
+                title.textContent = 'アカウント情報を編集';
+                document.getElementById('edit-item-id').value = item.id;
+                document.getElementById('field-service').value = item.service || '';
+                document.getElementById('field-category').value = item.category || 'other';
+                document.getElementById('field-username').value = item.username || '';
+                document.getElementById('field-password').value = item.password || '';
+                document.getElementById('field-url').value = item.url || '';
+                document.getElementById('field-notes').value = item.notes || '';
+                deleteBtn.classList.remove('hidden');
+
+                // 編集時にID・URL・メモのいずれかが入力済みであれば自動で展開表示する
+                const hasExtra = Boolean((item.username && item.username.trim()) || (item.url && item.url.trim()) || (item.notes && item.notes.trim()));
+                setExtraFieldsExpanded(hasExtra);
+            } else {
+                title.textContent = 'ID・パスワードを保存';
+                document.getElementById('item-form').reset();
+                document.getElementById('edit-item-id').value = '';
+                document.getElementById('field-category').value = appState.currentCategory !== 'all' ? appState.currentCategory : 'other';
+                deleteBtn.classList.add('hidden');
+                setExtraFieldsExpanded(false);
+            }
+
+            modal.classList.remove('hidden');
+        }
+
+        function closeEditorModal() {
+            document.getElementById('editor-modal').classList.add('hidden');
+        }
+
+        // 保存処理
+        document.getElementById('item-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const editId = document.getElementById('edit-item-id').value;
+            const service = document.getElementById('field-service').value.trim();
+            if (!service) return;
+
+            const itemData = {
+                id: editId || (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())),
+                service: service,
+                category: document.getElementById('field-category').value,
+                username: document.getElementById('field-username').value.trim(),
+                password: document.getElementById('field-password').value,
+                url: document.getElementById('field-url').value.trim(),
+                notes: document.getElementById('field-notes').value.trim(),
+                updatedAt: Date.now()
+            };
+
+            const nextItems = editId
+                ? appState.items.map(item => item.id === editId ? itemData : item)
+                : [itemData, ...appState.items];
+            if (!await applyVaultChange(nextItems, appState.trash)) return;
+            closeEditorModal();
+            showToast(editId ? 'アカウント情報を更新しました' : '新しいアカウントを保存しました', 'success');
+        });
+
+        // 削除前に確認し、まずゴミ箱へ移す。
+        document.getElementById('delete-item-btn').addEventListener('click', async () => {
+            const editId = document.getElementById('edit-item-id').value;
+            const item = appState.items.find(x => x.id === editId);
+            if (!item || vaultWriteBusy) return;
+            const accepted = await confirmDeletion('ゴミ箱へ移しますか？', `「${item.service}」をゴミ箱へ移します。\nゴミ箱から元に戻すことができます。`, 'ゴミ箱へ移す');
+            if (!accepted || !appState.items.some(x => x.id === editId)) return;
+            if (!await applyVaultChange(
+                appState.items.filter(x => x.id !== editId),
+                [{...item, deletedAt: Date.now()}, ...appState.trash]
+            )) return;
+            appState.revealedIds.delete(editId);
+            closeEditorModal();
+            showToast('ゴミ箱へ移しました。ゴミ箱から元に戻せます。', 'success');
+        });
+
+        function confirmDeletion(title, message, action) {
+            const modal = document.getElementById('delete-confirm-modal');
+            if (modal.open) return Promise.resolve(false);
+            document.getElementById('delete-confirm-title').textContent = title;
+            document.getElementById('delete-confirm-message').textContent = message;
+            document.getElementById('delete-confirm-ok').textContent = action;
+            modal.returnValue = 'cancel';
+            return new Promise(resolve => {
+                modal.addEventListener('close', () => resolve(modal.returnValue === 'confirm'), {once: true});
+                modal.showModal();
+            });
+        }
+
+        function renderTrash() {
+            const count = appState.trash.length;
+            const openButton = document.getElementById('open-trash-btn');
+            openButton.title = `ゴミ箱（${count}件）`;
+            openButton.setAttribute('aria-label', openButton.title);
+            const badge = document.getElementById('trash-count');
+            badge.textContent = count > 99 ? '99+' : String(count);
+            badge.classList.toggle('hidden', count === 0);
+            const list = document.getElementById('trash-list');
+            list.replaceChildren();
+            document.getElementById('empty-trash-btn').classList.toggle('hidden', !count);
+            if (!count) {
+                const empty = document.createElement('p');
+                empty.className = 'py-8 text-center text-slate-500 dark:text-slate-400';
+                empty.textContent = 'ゴミ箱は空です';
+                list.appendChild(empty);
+                return;
+            }
+            appState.trash.forEach((item, index) => {
+                const card = document.createElement('div');
+                card.className = 'p-4 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-3';
+                const title = document.createElement('h3');
+                title.className = 'font-bold text-base break-words';
+                title.textContent = item.service;
+                const date = document.createElement('p');
+                date.className = 'text-xs text-slate-500 dark:text-slate-400';
+                const timestamp = new Date(item.deletedAt);
+                date.textContent = Number.isNaN(timestamp.getTime()) ? '削除日時の記録なし' : `削除：${timestamp.toLocaleString('ja-JP')}`;
+                const actions = document.createElement('div');
+                actions.className = 'flex flex-wrap gap-2';
+                for (const [action, label, color] of [
+                    ['restore', '元に戻す', 'bg-brand-600 text-white'],
+                    ['purge', '完全に削除', 'bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300']
+                ]) {
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.dataset.trashAction = action;
+                    button.dataset.trashIndex = String(index);
+                    button.className = `px-4 py-2.5 rounded-xl text-sm font-semibold ${color}`;
+                    button.textContent = label;
+                    actions.appendChild(button);
+                }
+                card.append(title, date, actions);
+                list.appendChild(card);
+            });
+        }
+
+        document.getElementById('open-trash-btn').addEventListener('click', () => {
+            if (!appState.masterPassword) return;
+            renderTrash();
+            document.getElementById('trash-modal').showModal();
+        });
+        document.getElementById('close-trash-btn').addEventListener('click', () => document.getElementById('trash-modal').close());
+        document.getElementById('trash-list').addEventListener('click', async event => {
+            const button = event.target.closest('[data-trash-action]');
+            if (!button || vaultWriteBusy) return;
+            const item = appState.trash[Number(button.dataset.trashIndex)];
+            if (!item) return;
+            if (button.dataset.trashAction === 'restore') {
+                const {deletedAt, ...restored} = item;
+                if (await applyVaultChange(
+                    [{...restored, updatedAt: Date.now()}, ...appState.items],
+                    appState.trash.filter(x => x.id !== item.id)
+                )) showToast('元の一覧へ戻しました', 'success');
+            } else {
+                const accepted = await confirmDeletion('完全に削除しますか？', `「${item.service}」をゴミ箱から完全に削除します。\nこの操作は元に戻せません。`, '完全に削除');
+                if (accepted && await applyVaultChange(appState.items, appState.trash.filter(x => x.id !== item.id))) {
+                    showToast('完全に削除しました');
+                }
+            }
+        });
+        document.getElementById('empty-trash-btn').addEventListener('click', async () => {
+            if (!appState.trash.length || vaultWriteBusy) return;
+            const accepted = await confirmDeletion('ゴミ箱を空にしますか？', `ゴミ箱の${appState.trash.length}件をすべて完全に削除します。\nこの操作は元に戻せません。`, 'すべて削除');
+            if (accepted && await applyVaultChange(appState.items, [])) showToast('ゴミ箱を空にしました');
+        });
+
+        // ==========================================
+        // バックアップ（PDFエクスポート）
+        // ==========================================
+        document.getElementById('export-btn').addEventListener('click', async () => {
+            if (appState.items.length === 0 && appState.trash.length === 0) {
+                showToast('書き出すデータがありません', 'error');
+                return;
+            }
+            if (typeof html2pdf === 'undefined') {
+                showToast('PDF生成機能の読み込み中です。少し待って再度お試しください。', 'error');
+                return;
+            }
+
+            const exportBtn = document.getElementById('export-btn');
+            const originalHtml = exportBtn.innerHTML;
+            exportBtn.disabled = true;
+            exportBtn.innerHTML = '<span>PDFを作成中...</span>';
+
+            try {
+                const nowStr = new Date().toLocaleString('ja-JP');
+                const dateStr = new Date().toISOString().slice(0, 10);
+
+                // PDF出力用のクリーンなHTML要素を一時生成
+                const pdfContainer = document.createElement('div');
+                pdfContainer.style.width = '720px';
+                pdfContainer.style.padding = '28px';
+                pdfContainer.style.backgroundColor = '#ffffff';
+                pdfContainer.style.color = '#0f172a';
+                pdfContainer.style.fontFamily = "'Noto Sans JP', 'Inter', sans-serif";
+
+                const rowsHtml = appState.items.map((item, idx) => {
+                    const catLabel = (CATEGORIES[item.category] || CATEGORIES.other).label;
+                    return `
+                        <tr style="border-bottom: 1px solid #e2e8f0; background-color: ${idx % 2 === 0 ? '#ffffff' : '#f8fafc'};">
+                            <td style="padding: 10px 8px; font-weight: 700; font-size: 12px; word-break: break-all;">
+                                ${escapeHtml(item.service)}
+                                <div style="font-size: 10px; font-weight: 400; color: #64748b; margin-top: 2px;">${escapeHtml(catLabel)}</div>
+                            </td>
+                            <td style="padding: 10px 8px; font-size: 11px; word-break: break-all;">${escapeHtml(item.username || '-')}</td>
+                            <td style="padding: 10px 8px; font-family: monospace; font-size: 12px; font-weight: 600; word-break: break-all;">${escapeHtml(item.password || '-')}</td>
+                            <td style="padding: 10px 8px; font-size: 10px; color: #475569; word-break: break-all;">
+                                ${item.url ? `<div>${escapeHtml(item.url)}</div>` : ''}
+                                ${item.notes ? `<div style="margin-top: 2px;">${escapeHtml(item.notes)}</div>` : ''}
+                                ${!item.url && !item.notes ? '-' : ''}
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+
+                pdfContainer.innerHTML = `
+                    <div style="border-bottom: 2px solid #4f46e5; padding-bottom: 12px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: flex-end;">
+                        <div>
+                            <h1 style="margin: 0; font-size: 20px; font-weight: 700; color: #1e1b4b;">VaultKey パスワード管理バックアップ</h1>
+                            <p style="margin: 4px 0 0; font-size: 11px; color: #64748b;">※重要情報が含まれています。第三者の目に触れないよう厳重に保管してください。</p>
+                        </div>
+                        <div style="text-align: right; font-size: 10px; color: #64748b;">
+                            <div>出力日時: ${escapeHtml(nowStr)}</div>
+                            <div>登録件数: ${appState.items.length}件</div>
+                            <div>ゴミ箱: ${appState.trash.length}件（復元用データに含む）</div>
+                        </div>
+                    </div>
+                    <table style="width: 100%; border-collapse: collapse; table-layout: fixed;">
+                        <thead>
+                            <tr style="background-color: #eef2ff; color: #312e81; text-align: left; font-size: 11px; border-bottom: 1px solid #c7d2fe;">
+                                <th style="padding: 8px; width: 24%;">サービス名</th>
+                                <th style="padding: 8px; width: 26%;">ID / メール</th>
+                                <th style="padding: 8px; width: 24%;">パスワード</th>
+                                <th style="padding: 8px; width: 26%;">URL / メモ</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${rowsHtml}
+                        </tbody>
+                    </table>
+                `;
+
+                const opt = {
+                    margin: [10, 10, 10, 10],
+                    filename: `VaultKey_Backup_${dateStr}.pdf`,
+                    image: { type: 'jpeg', quality: 0.98 },
+                    html2canvas: { scale: 2, useCORS: true },
+                    jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+                };
+
+                // 復元用データを現在の暗証番号で暗号化し、ASCII文字列（Base64）としてPDFメタデータへ埋め込む
+                const encryptedPayload = await CryptoEngine.encryptData(vaultPayload(), appState.masterPassword);
+                const base64Payload = btoa(unescape(encodeURIComponent(encryptedPayload)));
+                const embeddedToken = `VAULTKEY_BACKUP_START:${base64Payload}:VAULTKEY_BACKUP_END`;
+
+                const worker = html2pdf().set(opt).from(pdfContainer);
+                const pdfDoc = await worker.toPdf().get('pdf');
+                pdfDoc.setProperties({
+                    title: 'VaultKey Backup',
+                    subject: embeddedToken,
+                    keywords: embeddedToken
+                });
+                pdfDoc.save(`VaultKey_Backup_${dateStr}.pdf`);
+
+                showToast('復元用データ付きPDFバックアップを保存しました', 'success');
+            } catch (err) {
+                console.error(err);
+                showToast('PDFの書き出しに失敗しました', 'error');
+            } finally {
+                exportBtn.disabled = false;
+                exportBtn.innerHTML = originalHtml;
+                lucide.createIcons();
+            }
+        });
+
+        // PDFバックアップからの読み込み・復元処理
+        document.getElementById('import-pdf-input').addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            try {
+                const arrayBuffer = await file.arrayBuffer();
+                const bytes = new Uint8Array(arrayBuffer);
+
+                // PDFバイナリからASCII文字列を抽出（UTF-16BEのnullバイトも除去して正規化）
+                let rawAscii = '';
+                for (let i = 0; i < bytes.length; i++) {
+                    const code = bytes[i];
+                    if (code >= 32 && code <= 126) {
+                        rawAscii += String.fromCharCode(code);
+                    }
+                }
+
+                const match = rawAscii.match(/VAULTKEY_BACKUP_START:([A-Za-z0-9+/=]+):VAULTKEY_BACKUP_END/);
+                if (!match || !match[1]) {
+                    showToast('このPDFには復元用バックアップデータが含まれていません', 'error');
+                    e.target.value = '';
+                    return;
+                }
+
+                const encryptedJsonStr = decodeURIComponent(escape(atob(match[1])));
+                const imported = parseVaultPayload(await CryptoEngine.decryptData(encryptedJsonStr, appState.masterPassword));
+
+                // ゴミ箱も重複判定の対象にし、旧PDFから勝手に一覧へ戻さない。
+                const existingIds = new Set([...appState.items, ...appState.trash].map(item => item.id));
+                const nextItems = [...appState.items];
+                const nextTrash = [...appState.trash];
+                let addedCount = 0;
+                for (const [source, target] of [[imported.items, nextItems], [imported.trash, nextTrash]]) {
+                    source.forEach(item => {
+                        if (!existingIds.has(item.id)) {
+                            target.push(item);
+                            existingIds.add(item.id);
+                            addedCount++;
+                        }
+                    });
+                }
+                if (!await applyVaultChange(nextItems, nextTrash)) return;
+                document.getElementById('backup-modal').classList.add('hidden');
+                showToast(
+                    addedCount > 0
+                        ? `PDFから${addedCount}件を読み込みました（ゴミ箱を含む）`
+                        : 'PDF内のデータはすべて登録済みです',
+                    'success'
+                );
+            } catch (err) {
+                console.error(err);
+                showToast('PDFの復元に失敗しました（暗証番号が異なるかファイルが破損しています）', 'error');
+            } finally {
+                e.target.value = '';
+            }
+        });
+
+        // ==========================================
+        // 各種イベントリスナー登録
+        // ==========================================
+        // ブラウザ上の保存領域を永続化（自動削除を防止）
+        async function requestPersistentStorage() {
+            if (navigator.storage && navigator.storage.persist) {
+                try {
+                    await navigator.storage.persist();
+                } catch (e) {
+                    console.warn('Storage persist request skipped:', e);
+                }
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
+            requestPersistentStorage();
+            initAuthScreen();
+
+            // マスターパスワード表示切替
+            document.getElementById('toggle-master-vis').addEventListener('click', () => {
+                const input = document.getElementById('master-password-input');
+                input.type = input.type === 'password' ? 'text' : 'password';
+            });
+
+            // ロックボタン
+            document.getElementById('lock-btn').addEventListener('click', lockVault);
+
+            // 検索入力
+            const searchInput = document.getElementById('search-input');
+            const clearSearchBtn = document.getElementById('clear-search-btn');
+            searchInput.addEventListener('input', (e) => {
+                appState.searchQuery = e.target.value;
+                clearSearchBtn.classList.toggle('hidden', !appState.searchQuery);
+                renderVaultList();
+            });
+            clearSearchBtn.addEventListener('click', () => {
+                searchInput.value = '';
+                appState.searchQuery = '';
+                clearSearchBtn.classList.add('hidden');
+                renderVaultList();
+            });
+
+            // カテゴリフィルター
+            document.getElementById('category-filters').addEventListener('click', (e) => {
+                const chip = e.target.closest('.cat-chip');
+                if (!chip) return;
+
+                document.querySelectorAll('.cat-chip').forEach(c => {
+                    c.classList.remove('bg-brand-600', 'text-white');
+                    c.classList.add('bg-white', 'dark:bg-slate-900', 'text-slate-600', 'dark:text-slate-300', 'border', 'border-slate-200', 'dark:border-slate-800');
+                });
+                chip.classList.remove('bg-white', 'dark:bg-slate-900', 'text-slate-600', 'dark:text-slate-300', 'border', 'border-slate-200', 'dark:border-slate-800');
+                chip.classList.add('bg-brand-600', 'text-white');
+
+                appState.currentCategory = chip.dataset.cat;
+                renderVaultList();
+            });
+
+            // 追加・編集モーダル開閉
+            document.getElementById('add-item-fab').addEventListener('click', () => openEditorModal());
+            document.getElementById('close-editor-btn').addEventListener('click', closeEditorModal);
+            document.getElementById('editor-backdrop').addEventListener('click', closeEditorModal);
+
+            // オプション項目（ID・URL・メモ）展開トグル
+            document.getElementById('toggle-extra-fields-btn').addEventListener('click', () => {
+                const panel = document.getElementById('extra-fields-panel');
+                const isCurrentlyHidden = panel.classList.contains('hidden');
+                setExtraFieldsExpanded(isCurrentlyHidden);
+            });
+
+            // バックアップモーダル開閉
+            document.getElementById('open-backup-btn').addEventListener('click', () => {
+                document.getElementById('backup-modal').classList.remove('hidden');
+            });
+            document.getElementById('close-backup-btn').addEventListener('click', () => {
+                document.getElementById('backup-modal').classList.add('hidden');
+            });
+            document.getElementById('backup-backdrop').addEventListener('click', () => {
+                document.getElementById('backup-modal').classList.add('hidden');
+            });
+
+            // 本人確認によるロック解除・再設定モーダル
+            const recoveryModal = document.getElementById('recovery-modal');
+            const openRecBtn = document.getElementById('open-recovery-modal-btn');
+            if (openRecBtn && recoveryModal) {
+                openRecBtn.addEventListener('click', () => {
+                    document.getElementById('recovery-form').reset();
+                    recoveryModal.classList.remove('hidden');
+                });
+                document.getElementById('close-recovery-btn').addEventListener('click', () => {
+                    recoveryModal.classList.add('hidden');
+                });
+                document.getElementById('recovery-backdrop').addEventListener('click', () => {
+                    recoveryModal.classList.add('hidden');
+                });
+
+                document.getElementById('recovery-form').addEventListener('submit', async (e) => {
+                    e.preventDefault();
+                    const birthdate = document.getElementById('rec-birthdate').value;
+                    const phone = document.getElementById('rec-phone').value;
+                    const newPwd = document.getElementById('rec-new-password').value;
+
+                    if (newPwd.length < 4) {
+                        showToast('新しい暗証番号は4桁以上で入力してください', 'error');
+                        return;
+                    }
+
+                    const recoveryBlob = localStorage.getItem(RECOVERY_KEY);
+                    const vaultBlob = localStorage.getItem(STORAGE_KEY);
+                    if (!recoveryBlob || !vaultBlob) {
+                        showToast('本人確認データが見つかりません', 'error');
+                        return;
+                    }
+
+                    try {
+                        // 1. 生年月日と電話番号から旧暗証番号を復号
+                        const secret = buildRecoverySecret(birthdate, phone);
+                        const recoveredPayload = await CryptoEngine.decryptData(recoveryBlob, secret);
+                        const oldMasterPwd = recoveredPayload.masterPassword;
+
+                        // 2. 旧暗証番号で保管庫データを復号
+                        const decryptedItems = await CryptoEngine.decryptData(vaultBlob, oldMasterPwd);
+                        const loaded = parseVaultPayload(decryptedItems);
+
+                        // 3. 新しい暗証番号で保管庫と本人確認トークンを再暗号化
+                        appState.masterPassword = newPwd;
+                        appState.items = loaded.items;
+                        appState.trash = loaded.trash;
+                        if (!await saveVaultToStorage()) return;
+                        await saveRecoveryToken(newPwd, birthdate, phone);
+
+                        recoveryModal.classList.add('hidden');
+                        unlockVaultUI();
+                        showToast('本人確認が完了し、新しい暗証番号で解除しました', 'success');
+                    } catch (err) {
+                        showToast('電話番号または生年月日が一致しません', 'error');
+                    }
+                });
+            }
+        });
+    </script>
+    <dialog id="pwa-help" aria-labelledby="pwa-help-title" style="width:calc(100% - 32px);max-width:420px;border:1px solid #cbd5e1;border-radius:24px;padding:24px;color:#0f172a;background:#fff;line-height:1.8;margin:auto;">
+        <h2 id="pwa-help-title" style="font-size:18px;font-weight:700;margin-bottom:12px">VaultKeyをインストール</h2>
+        <p id="pwa-help-message" style="font-size:14px"></p>
+        <p style="font-size:12px;color:#64748b;margin-top:12px">初回はインターネットに接続し、「オフラインで利用できます」の表示を確認してください。</p>
+        <form method="dialog" style="margin-top:20px"><button style="padding:10px 20px;border-radius:12px;background:#4f46e5;color:white;width:100%;font-weight:600">閉じる</button></form>
+    </dialog>
+</body>
+</html>
